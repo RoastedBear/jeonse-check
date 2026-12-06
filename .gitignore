@@ -1,0 +1,23 @@
+# 비밀 값
+.env
+.env.*
+!.env.example
+
+# 빌드 결과
+build/
+out/
+.gradle/
+node_modules/
+dist/
+
+# IDE
+.idea/
+.vscode/
+*.iml
+
+# Claude Code 개인 설정
+.claude/settings.local.json
+
+CLAUDE.md
+docs/tasks.md
+docs/progress.md
