@@ -1,0 +1,73 @@
+<response>
+<header>
+<resultCode>000</resultCode>
+<resultMsg>OK</resultMsg>
+</header>
+<body>
+<items>
+<item>
+<buildYear>2007</buildYear>
+<buyerGbn>법인</buyerGbn>
+<cdealDay> </cdealDay>
+<cdealType> </cdealType>
+<dealAmount>78,000</dealAmount>
+<dealDay>29</dealDay>
+<dealMonth>10</dealMonth>
+<dealYear>2025</dealYear>
+<dealingGbn>중개거래</dealingGbn>
+<estateAgentSggNm>서울 마포구</estateAgentSggNm>
+<excluUseAr>99.97</excluUseAr>
+<floor>17</floor>
+<jibun>1654</jibun>
+<offiNm>DMC 이안상암1단지</offiNm>
+<sggCd>11440</sggCd>
+<sggNm>마포구</sggNm>
+<slerGbn>법인</slerGbn>
+<umdNm>상암동</umdNm>
+</item>
+<item>
+<buildYear>2014</buildYear>
+<buyerGbn>개인</buyerGbn>
+<cdealDay> </cdealDay>
+<cdealType> </cdealType>
+<dealAmount>15,000</dealAmount>
+<dealDay>28</dealDay>
+<dealMonth>10</dealMonth>
+<dealYear>2025</dealYear>
+<dealingGbn>중개거래</dealingGbn>
+<estateAgentSggNm>서울 마포구</estateAgentSggNm>
+<excluUseAr>20.35</excluUseAr>
+<floor>9</floor>
+<jibun>590-4</jibun>
+<offiNm>KCC상암스튜디오380</offiNm>
+<sggCd>11440</sggCd>
+<sggNm>마포구</sggNm>
+<slerGbn>개인</slerGbn>
+<umdNm>성산동</umdNm>
+</item>
+<item>
+<buildYear>2016</buildYear>
+<buyerGbn>개인</buyerGbn>
+<cdealDay> </cdealDay>
+<cdealType> </cdealType>
+<dealAmount>12,500</dealAmount>
+<dealDay>31</dealDay>
+<dealMonth>10</dealMonth>
+<dealYear>2025</dealYear>
+<dealingGbn>직거래</dealingGbn>
+<estateAgentSggNm> </estateAgentSggNm>
+<excluUseAr>21.65</excluUseAr>
+<floor>4</floor>
+<jibun>1597</jibun>
+<offiNm>사보이시티디엠씨</offiNm>
+<sggCd>11440</sggCd>
+<sggNm>마포구</sggNm>
+<slerGbn>개인</slerGbn>
+<umdNm>상암동</umdNm>
+</item>
+</items>
+<numOfRows>3</numOfRows>
+<pageNo>1</pageNo>
+<totalCount>77</totalCount>
+</body>
+</response>

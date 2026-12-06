@@ -1,0 +1,73 @@
+<response>
+<header>
+<resultCode>000</resultCode>
+<resultMsg>OK</resultMsg>
+</header>
+<body>
+<items>
+<item>
+<buildYear>1988</buildYear>
+<contractTerm> </contractTerm>
+<contractType> </contractType>
+<dealDay>12</dealDay>
+<dealMonth>10</dealMonth>
+<dealYear>2025</dealYear>
+<deposit>12,800</deposit>
+<excluUseAr>20.25</excluUseAr>
+<floor>14</floor>
+<jibun>36</jibun>
+<monthlyRent>0</monthlyRent>
+<offiNm>고려아카데미텔</offiNm>
+<preDeposit> </preDeposit>
+<preMonthlyRent> </preMonthlyRent>
+<sggCd>11440</sggCd>
+<sggNm>마포구</sggNm>
+<umdNm>도화동</umdNm>
+<useRRRight> </useRRRight>
+</item>
+<item>
+<buildYear>2018</buildYear>
+<contractTerm>25.11~26.11</contractTerm>
+<contractType>갱신</contractType>
+<dealDay>31</dealDay>
+<dealMonth>10</dealMonth>
+<dealYear>2025</dealYear>
+<deposit>1,000</deposit>
+<excluUseAr>16.36</excluUseAr>
+<floor>6</floor>
+<jibun>593-5</jibun>
+<monthlyRent>77</monthlyRent>
+<offiNm>상암미르웰한올림</offiNm>
+<preDeposit>1,000</preDeposit>
+<preMonthlyRent>73</preMonthlyRent>
+<sggCd>11440</sggCd>
+<sggNm>마포구</sggNm>
+<umdNm>성산동</umdNm>
+<useRRRight> </useRRRight>
+</item>
+<item>
+<buildYear> </buildYear>
+<contractTerm>25.11~27.11</contractTerm>
+<contractType>신규</contractType>
+<dealDay>14</dealDay>
+<dealMonth>10</dealMonth>
+<dealYear>2025</dealYear>
+<deposit>1,000</deposit>
+<excluUseAr>16.5</excluUseAr>
+<floor>2</floor>
+<jibun>56-117</jibun>
+<monthlyRent>45</monthlyRent>
+<offiNm>A동</offiNm>
+<preDeposit> </preDeposit>
+<preMonthlyRent> </preMonthlyRent>
+<sggCd>11440</sggCd>
+<sggNm>마포구</sggNm>
+<umdNm>노고산동</umdNm>
+<useRRRight> </useRRRight>
+</item>
+</items>
+<numOfRows>3</numOfRows>
+<pageNo>1</pageNo>
+<totalCount>397</totalCount>
+</body>
+</response>
