@@ -26,6 +26,9 @@ spring:
     properties:
       hibernate:
         format_sql: true
+  batch:
+    jdbc:
+      initialize-schema: always
   data:
     redis:
       host: localhost

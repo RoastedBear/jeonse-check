@@ -1,0 +1,68 @@
+package com.jeonsecheck.api.controller;
+
+import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
+import org.springframework.batch.core.Job;
+import org.springframework.batch.core.JobParameters;
+import org.springframework.batch.core.JobParametersBuilder;
+import org.springframework.batch.core.launch.JobLauncher;
+import org.springframework.beans.factory.annotation.Value;
+import org.springframework.http.HttpStatus;
+import org.springframework.http.ResponseEntity;
+import org.springframework.web.bind.annotation.*;
+
+import java.time.LocalDateTime;
+import java.util.Map;
+
+@Slf4j
+@RestController
+@RequestMapping("/api/admin")
+@RequiredArgsConstructor
+public class AdminController {
+
+    private final JobLauncher jobLauncher;
+    private final Job offiTradeCollectJob;
+    private final Job offiRentCollectJob;
+
+    @Value("${admin.token}")
+    private String adminToken;
+
+    @PostMapping("/collect")
+    public ResponseEntity<?> collect(
+            @RequestHeader(value = "X-ADMIN-TOKEN", required = false) String token,
+            @RequestBody CollectRequest request) {
+
+        if (!adminToken.equals(token)) {
+            return ResponseEntity.status(HttpStatus.UNAUTHORIZED)
+                    .body(Map.of("code", "UNAUTHORIZED", "message", "토큰이 올바르지 않습니다."));
+        }
+
+        Job job = switch (request.job()) {
+            case "trade" -> offiTradeCollectJob;
+            case "rent" -> offiRentCollectJob;
+            default -> null;
+        };
+
+        if (job == null) {
+            return ResponseEntity.badRequest()
+                    .body(Map.of("code", "INVALID_PARAMETER", "message", "job은 trade 또는 rent여야 합니다."));
+        }
+
+        try {
+            JobParameters params = new JobParametersBuilder()
+                    .addString("fromYm", request.fromYm())
+                    .addString("toYm", request.toYm())
+                    .addString("lawdCd", request.lawdCd())
+                    .addString("runAt", LocalDateTime.now().toString())
+                    .toJobParameters();
+            jobLauncher.run(job, params);
+            return ResponseEntity.ok(Map.of("message", "수집 Job 실행 완료"));
+        } catch (Exception e) {
+            log.error("수동 수집 실패: {}", e.getMessage(), e);
+            return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
+                    .body(Map.of("code", "INTERNAL_ERROR", "message", e.getMessage()));
+        }
+    }
+
+    record CollectRequest(String job, String fromYm, String toYm, String lawdCd) {}
+}
