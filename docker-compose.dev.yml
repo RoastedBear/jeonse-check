@@ -1,0 +1,25 @@
+services:
+  mysql:
+    image: mysql:8
+    container_name: jeonse-mysql
+    environment:
+      MYSQL_ROOT_PASSWORD: root1234
+      MYSQL_DATABASE: jeonse
+      MYSQL_USER: jeonse
+      MYSQL_PASSWORD: jeonse1234
+    command:
+      - --character-set-server=utf8mb4
+      - --collation-server=utf8mb4_unicode_ci
+    ports:
+      - "3307:3306"
+    volumes:
+      - jeonse-mysql-data:/var/lib/mysql
+
+  redis:
+    image: redis:7
+    container_name: jeonse-redis
+    ports:
+      - "6379:6379"
+
+volumes:
+  jeonse-mysql-data:
