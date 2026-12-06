@@ -48,6 +48,9 @@ public class OffiRent {
     @Column(name = "floor", nullable = false)
     private int floor;
 
+    @Column(name = "offi_nm", length = 100)
+    private String offiNm;
+
     @Column(name = "contract_type", length = 10)
     private String contractType;
 
@@ -71,7 +74,7 @@ public class OffiRent {
 
     public static OffiRent create(Long buildingId, LocalDate dealDate, Long deposit,
                                   Long monthlyRent, BigDecimal exclusiveArea, Integer floor,
-                                  String contractType, String contractTerm,
+                                  String offiNm, String contractType, String contractTerm,
                                   Long preDeposit, Long preMonthlyRent, boolean useRrRight) {
         OffiRent r = new OffiRent();
         r.buildingId = buildingId;
@@ -81,6 +84,7 @@ public class OffiRent {
         r.exclusiveArea = exclusiveArea;
         r.areaGroup = AreaGroup.from(exclusiveArea);
         r.floor = floor != null ? floor : 0;
+        r.offiNm = offiNm;
         r.contractType = contractType;
         r.contractTerm = contractTerm;
         r.preDeposit = preDeposit;

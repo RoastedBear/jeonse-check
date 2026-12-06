@@ -2,7 +2,9 @@ package com.jeonsecheck.batch;
 
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.Job;
+import org.springframework.batch.core.JobExecution;
 import org.springframework.batch.core.JobParameters;
 import org.springframework.batch.core.JobParametersBuilder;
 import org.springframework.batch.core.launch.JobLauncher;
@@ -23,6 +25,7 @@ public class CollectScheduler {
     private final JobLauncher jobLauncher;
     private final Job offiTradeCollectJob;
     private final Job offiRentCollectJob;
+    private final Job buildingStatJob;
 
     @Value("${batch.schedule.enabled:false}")
     private boolean scheduleEnabled;
@@ -34,14 +37,28 @@ public class CollectScheduler {
         runJob(offiTradeCollectJob, "trade-schedule");
     }
 
-    /** 매일 03:30 전월세 수집 (최근 3개월) */
+    /** 매일 03:30 전월세 수집 (최근 3개월) → 성공 시 통계 Job 연이어 실행 */
     @Scheduled(cron = "0 30 3 * * *")
     public void scheduleRent() {
         if (!scheduleEnabled) return;
-        runJob(offiRentCollectJob, "rent-schedule");
+        ExitStatus rentExit = runJob(offiRentCollectJob, "rent-schedule");
+        if (ExitStatus.COMPLETED.equals(rentExit)) {
+            runStatJob();
+        }
     }
 
-    private void runJob(Job job, String trigger) {
+    public void runStatJob() {
+        try {
+            JobParameters params = new JobParametersBuilder()
+                    .addString("runAt", LocalDate.now().toString())
+                    .toJobParameters();
+            jobLauncher.run(buildingStatJob, params);
+        } catch (Exception e) {
+            log.error("통계 Job 실패 사유={}", e.getMessage());
+        }
+    }
+
+    private ExitStatus runJob(Job job, String trigger) {
         LocalDate today = LocalDate.now();
         String toYm = today.format(YM_FMT);
         String fromYm = today.minusMonths(2).format(YM_FMT);
@@ -52,9 +69,11 @@ public class CollectScheduler {
                     .addString("runAt", today.toString())
                     .addString("trigger", trigger)
                     .toJobParameters();
-            jobLauncher.run(job, params);
+            JobExecution exec = jobLauncher.run(job, params);
+            return exec.getExitStatus();
         } catch (Exception e) {
             log.error("스케줄 수집 실패 job={} 사유={}", job.getName(), e.getMessage());
+            return ExitStatus.FAILED;
         }
     }
 }

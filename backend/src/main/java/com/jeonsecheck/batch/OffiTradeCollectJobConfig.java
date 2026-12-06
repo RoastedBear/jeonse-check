@@ -98,9 +98,10 @@ public class OffiTradeCollectJobConfig {
         String sql = """
                 INSERT INTO offi_trade
                   (building_id, deal_date, deal_amount, exclusive_area, area_group, floor,
-                   dealing_type, cancelled, cancel_date, created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                   offi_nm, dealing_type, cancelled, cancel_date, created_at, updated_at)
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
                 ON DUPLICATE KEY UPDATE
+                  offi_nm     = VALUES(offi_nm),
                   cancelled   = VALUES(cancelled),
                   cancel_date = VALUES(cancel_date),
                   updated_at  = NOW()
@@ -137,7 +138,7 @@ public class OffiTradeCollectJobConfig {
 
                 jdbcTemplate.update(sql,
                         buildingId, dealDate, dealAmount, area, AreaGroup.from(area),
-                        floorVal, dealingType, cancelled, cancelDate);
+                        floorVal, name, dealingType, cancelled, cancelDate);
                 count++;
             } catch (Exception e) {
                 log.warn("매매 행 처리 실패 건너뜀: {}", e.getMessage());

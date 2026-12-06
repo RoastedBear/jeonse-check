@@ -45,6 +45,9 @@ public class OffiTrade {
     @Column(name = "floor", nullable = false)
     private int floor;
 
+    @Column(name = "offi_nm", length = 100)
+    private String offiNm;
+
     @Column(name = "dealing_type", length = 10)
     private String dealingType;
 
@@ -61,7 +64,7 @@ public class OffiTrade {
     private LocalDateTime updatedAt;
 
     public static OffiTrade create(Long buildingId, LocalDate dealDate, Long dealAmount,
-                                   BigDecimal exclusiveArea, Integer floor,
+                                   BigDecimal exclusiveArea, Integer floor, String offiNm,
                                    String dealingType, boolean cancelled, LocalDate cancelDate) {
         OffiTrade t = new OffiTrade();
         t.buildingId = buildingId;
@@ -70,6 +73,7 @@ public class OffiTrade {
         t.exclusiveArea = exclusiveArea;
         t.areaGroup = AreaGroup.from(exclusiveArea);
         t.floor = floor != null ? floor : 0;
+        t.offiNm = offiNm;
         t.dealingType = dealingType;
         t.cancelled = cancelled;
         t.cancelDate = cancelDate;

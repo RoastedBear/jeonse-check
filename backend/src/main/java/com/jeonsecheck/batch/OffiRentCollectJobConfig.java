@@ -98,10 +98,11 @@ public class OffiRentCollectJobConfig {
         String sql = """
                 INSERT INTO offi_rent
                   (building_id, deal_date, deposit, monthly_rent, exclusive_area, area_group, floor,
-                   contract_type, contract_term, pre_deposit, pre_monthly_rent, use_rr_right,
+                   offi_nm, contract_type, contract_term, pre_deposit, pre_monthly_rent, use_rr_right,
                    created_at, updated_at)
-                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, NOW(), NOW())
                 ON DUPLICATE KEY UPDATE
+                  offi_nm          = VALUES(offi_nm),
                   contract_type    = VALUES(contract_type),
                   use_rr_right     = VALUES(use_rr_right),
                   updated_at       = NOW()
@@ -140,7 +141,7 @@ public class OffiRentCollectJobConfig {
 
                 jdbcTemplate.update(sql,
                         buildingId, dealDate, deposit, monthlyRent, area, AreaGroup.from(area),
-                        floorVal, contractType, contractTerm, preDeposit, preMonthlyRent, useRrRight);
+                        floorVal, name, contractType, contractTerm, preDeposit, preMonthlyRent, useRrRight);
                 count++;
             } catch (Exception e) {
                 log.warn("전월세 행 처리 실패 건너뜀: {}", e.getMessage());
