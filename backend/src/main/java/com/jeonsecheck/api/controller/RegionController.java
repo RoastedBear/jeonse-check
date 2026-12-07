@@ -8,13 +8,14 @@ import com.jeonsecheck.api.service.RegionService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 
 @Tag(name = "지역", description = "구별 요약 및 건물 목록")
 @RestController
-@RequestMapping("/api/regions")
+@RequestMapping(value = "/api/regions", produces = MediaType.APPLICATION_JSON_VALUE)
 @RequiredArgsConstructor
 public class RegionController {
 

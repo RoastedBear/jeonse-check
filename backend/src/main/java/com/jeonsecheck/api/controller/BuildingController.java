@@ -5,6 +5,7 @@ import com.jeonsecheck.api.service.BuildingService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import lombok.RequiredArgsConstructor;
+import org.springframework.http.MediaType;
 import org.springframework.web.bind.annotation.*;
 
 import java.math.BigDecimal;
@@ -12,7 +13,7 @@ import java.util.List;
 
 @Tag(name = "건물", description = "건물 검색, 상세, 거래 내역")
 @RestController
-@RequestMapping("/api/buildings")
+@RequestMapping(value = "/api/buildings", produces = MediaType.APPLICATION_JSON_VALUE)
 @RequiredArgsConstructor
 public class BuildingController {
 
