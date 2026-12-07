@@ -1,26 +1,190 @@
 # 오피스텔 전세가율 서비스
 
-서울 오피스텔 매매·전세 실거래(국토교통부 공공 API)를 매일 수집해, 건물·면적 구간별 전세가율과 깡통전세 위험 등급을 보여주는 웹 서비스.
+서울 오피스텔 매매·전세 실거래(국토교통부 공공 API)를 매일 수집해, 건물·면적 구간별 **전세가율**과 깡통전세 위험 등급을 보여주는 웹 서비스.
 
-> 배포 주소: TODO
-> 스크린샷: TODO
+> **배포 주소:** TODO  
+> **스크린샷:** TODO
 
 ---
 
-## 로컬 실행 방법 (임시 — T14에서 다시 씀)
+## 왜 만들었나
+
+전세사기 피해 주택 중 오피스텔이 약 21%, 피해자의 약 75%가 20~30대다.
+가장 흔한 수법은 무자본 갭투기로, 전세가가 매매가에 가까운 집에서 일어난다.
+사회초년생이 계약 전에 스스로 위험을 확인할 수 있도록, 건물·면적 구간별 전세가율을 쉽게 보여주는 도구를 만들었다.
+
+오피스텔을 고른 이유는 매매와 전세가 같은 호실 단위로 거래돼 전세가율 계산이 가능한 유형이기 때문이다.
+다세대는 매매가 드물고, 다가구는 건물 통째로 매매된다.
+
+---
+
+## 아키텍처
+
+```mermaid
+graph TD
+    Browser -->|HTTPS| Nginx
+    Nginx -->|/api| Backend[Spring Boot]
+    Nginx -->|/| Frontend[React SPA]
+    Backend --> MySQL[(MySQL 8)]
+    Backend --> Redis[(Redis 7)]
+    Backend -->|수집 Batch| PublicAPI[국토교통부 공공 API]
+
+    subgraph Docker Compose
+        Nginx
+        Backend
+        Frontend
+        MySQL
+        Redis
+    end
+
+    Jenkins -->|push to main| DockerHub[Docker Hub]
+    DockerHub -->|pull & up| EC2[AWS EC2 t3.small]
+```
+
+---
+
+## 기술 스택
+
+| 영역 | 기술 |
+|------|------|
+| Backend | Java 17, Spring Boot 3.4, Spring Batch, Spring Data JPA, QueryDSL 5, JdbcTemplate |
+| DB / Cache | MySQL 8, Spring Data Redis (TTL 24h, JSON 직렬화) |
+| API 수집 | RestClient, Jackson XML, 재시도(1·2·4초), 인증 오류 즉시 중단 |
+| Frontend | React 19, TypeScript, Vite, TanStack Query, Recharts, Tailwind CSS v4 |
+| Infra | Docker Compose, Nginx, AWS EC2 t3.small, Jenkins, Docker Hub |
+
+---
+
+## 문제 해결 사례
+
+### 1. 건물 고유번호 없이 두 API 매칭하기
+
+**문제:** 국토교통부 매매 API와 전월세 API에 건물 고유번호가 없다. 건물명(`offiNm`)도 `A동`처럼 불완전한 값이 실제로 나온다.
+
+**원인:** 공공 데이터가 수기 입력 기반이라 건물명 표기가 일정하지 않고, 두 API에서 같은 건물을 가리키는 공통 키가 없다.
+
+**해결:** `(sggCd, umdNm, jibun)` 조합을 건물 식별 키로 사용. 지번은 `0590-0004 → 590-4` 형식으로 정규화해 표기 불일치를 제거. 건물명은 통계 Job이 매일 가장 자주 나온 이름으로 갱신.
+
+**결과:** 별도 ID 없이도 두 API의 거래를 같은 건물에 연결. 건물명 차이로 인한 매칭 누락 없음.
+
+---
+
+### 2. 거래 건수가 적을 때의 통계 처리
+
+**문제:** 오피스텔은 거래가 드문 건물이 많다. 1~2건만으로 계산한 전세가율을 그대로 보여주면 오해를 살 수 있다.
+
+**원인:** 최근 12개월 같은 건물·면적 구간 거래가 없거나 매매·전세 한쪽만 있으면 전세가율을 낼 수 없다.
+
+**해결:**
+- 전세가율 = 최근 12개월 신규 전세 평균 ÷ 매매 평균 × 100으로 정의. 한쪽이 0건이면 `UNKNOWN` 등급으로 처리.
+- 통계에서 제외하는 거래를 명시: 해제된 매매, 월세, 갱신 계약, 계약갱신요구권 사용 계약(시세보다 낮아 평균을 왜곡).
+- 화면에 근거 건수(매매 N건, 전세 N건)를 항상 표시하고, 거래 부족 시 사유를 안내.
+
+**결과:** 전세가율 계산 불가 비율 TODO% (서울 전체 적재 후 측정 예정). 사용자가 수치의 신뢰도를 직접 판단 가능.
+
+---
+
+### 3. 인덱스·캐시로 API 응답 시간 개선
+
+**문제:** 위험 건물 목록(A-03) 등 집계 쿼리가 데이터가 많아질수록 느려진다.
+
+**원인:** `building_stat` 풀스캔 + filesort, Redis 캐시 미적용.
+
+**해결:**
+- `idx_stat_ratio(risk_level, jeonse_ratio)` 커버링 인덱스로 전세가율 필터·정렬을 인덱스만으로 처리.
+- `idx_trade_stat`, `idx_rent_stat`으로 월별 집계 쿼리 범위 스캔.
+- Redis TTL 24시간 캐시 적용. 통계 Job 완료 시 4개 캐시 전체 삭제.
+- Redis 장애 시 `CacheErrorHandler`로 경고 로그 후 DB 직접 조회로 폴백.
+
+**결과 (로컬 테스트 데이터 기준):**
+
+| 엔드포인트 | 인덱스X·캐시X | 인덱스O·캐시X | 인덱스O·캐시O |
+|-----------|------------|------------|------------|
+| A-03 위험 목록 | 17.4ms / p95 34.9ms | 13.3ms / p95 23.9ms | 11.7ms / p95 15.4ms |
+| A-05 건물 상세 | 20.0ms / p95 25.0ms | 20.0ms / p95 24.5ms | 17.5ms / p95 21.6ms |
+| A-06 월별 추이 | 11.4ms / p95 14.4ms | 11.2ms / p95 13.6ms | 9.5ms / p95 12.1ms |
+
+> 테스트 데이터가 소규모(2건)라 차이가 작게 측정됨. 서울 전체 데이터에서는 A-03 풀스캔 대비 인덱스 효과가 더 크게 나타날 것으로 예상. → [docs/performance.md](docs/performance.md)
+
+---
+
+## 데이터 정제 규칙 요약
+
+| 규칙 | 적용 이유 |
+|------|---------|
+| 모든 문자열 trim, 빈 문자열 → null | 공백 한 칸(`" "`)으로 오는 빈 값 처리 |
+| 금액 쉼표 제거 후 Long (만원 단위) | `"78,000"` 형식으로 옴 |
+| 지번 앞자리 0 제거 (`0590-0004 → 590-4`) | 두 API 간 표기 불일치 |
+| `floor` null → 0 저장 | MySQL UNIQUE 키는 null끼리 중복을 허용하기 때문 |
+| 해제 거래·월세·갱신·갱신요구권 통계 제외 | 시세를 왜곡하는 계약 유형 |
+| 건물명 = 가장 자주 나온 이름 | `A동` 등 부정확한 값이 섞임 |
+
+---
+
+## 한계와 향후 개선
+
+**현재 한계**
+- 호실별 가격이 아닌 같은 건물·면적대의 평균. 층·향에 따른 차이 미반영.
+- 한 지번에 동이 여러 개인 단지는 한 건물로 묶임.
+- 근저당, 선순위 보증금, 임대인 체납 등 실제 위험 요소 미제공.
+- 위험 등급 기준은 서비스 자체 기준(60/70/80% 임계값).
+
+**향후 개선**
+- 수도권 → 전국 확장 (호출량 분산 적재)
+- 법인 거래 비율, 직거래 비율 보조 지표 추가
+- 월세 → 전세 환산가 반영으로 표본 확대
+- 관심 건물 등록 및 전세가율 변화 알림
+
+---
+
+## 로컬 실행 방법
+
+### 사전 조건
+- Docker Desktop, Java 17, Node.js 22
+
+### 실행
 
 ```powershell
 # 1. MySQL, Redis 컨테이너 시작
 docker compose -f docker-compose.dev.yml up -d
 
 # 2. 환경변수 설정 (PowerShell)
-$env:PUBLIC_DATA_KEY = "발급받은_디코딩키"
+$env:PUBLIC_DATA_KEY = "국토교통부_API_Decoding_키"
 
-# 3. 백엔드 실행
-cd backend
-.\gradlew.bat bootRun
+# 3. 백엔드 실행 (http://localhost:8080)
+./backend/gradlew.bat -p backend bootRun --args='--spring.profiles.active=local'
 
-# 4. 프론트엔드 실행 (T7 이후)
+# 4. 프론트엔드 실행 (http://localhost:5173)
 cd frontend
+npm install
 npm run dev
 ```
+
+### 초기 데이터 적재 (서버 실행 후)
+
+```powershell
+# 최근 12개월 서울 전체 매매·전월세 수집 (각각 실행)
+Invoke-RestMethod -Method POST http://localhost:8080/api/admin/collect `
+  -Headers @{"X-ADMIN-TOKEN"="local-dev-token"} `
+  -ContentType "application/json" `
+  -Body '{"job":"trade","fromYm":"202401","toYm":"202412"}'
+
+Invoke-RestMethod -Method POST http://localhost:8080/api/admin/collect `
+  -Headers @{"X-ADMIN-TOKEN"="local-dev-token"} `
+  -ContentType "application/json" `
+  -Body '{"job":"rent","fromYm":"202401","toYm":"202412"}'
+```
+
+> 수집이 완료되면 통계 Job이 자동으로 실행됩니다.
+
+---
+
+## 사용자가 직접 해야 할 일
+
+| 항목 | 위치 |
+|------|------|
+| 국토교통부 API 키 발급 | [공공데이터포털](https://www.data.go.kr) |
+| Docker Hub 계정 및 이미지명 설정 | `Jenkinsfile` `IMAGE_BACKEND`, `IMAGE_FRONTEND` |
+| EC2 접속 정보 설정 | Jenkins Credentials `ec2-host`, `ec2-ssh-key` |
+| `.env` 실제 값 입력 | EC2 `~/jeonse-check/.env` |
+| 배포 주소·스크린샷 | 이 README 상단 TODO |
