@@ -1,5 +1,6 @@
 package com.jeonsecheck.batch;
 
+import com.jeonsecheck.global.cache.CacheEvictService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.batch.core.ExitStatus;
@@ -26,6 +27,7 @@ public class CollectScheduler {
     private final Job offiTradeCollectJob;
     private final Job offiRentCollectJob;
     private final Job buildingStatJob;
+    private final CacheEvictService cacheEvictService;
 
     @Value("${batch.schedule.enabled:false}")
     private boolean scheduleEnabled;
@@ -52,7 +54,10 @@ public class CollectScheduler {
             JobParameters params = new JobParametersBuilder()
                     .addString("runAt", LocalDate.now().toString())
                     .toJobParameters();
-            jobLauncher.run(buildingStatJob, params);
+            JobExecution exec = jobLauncher.run(buildingStatJob, params);
+            if (ExitStatus.COMPLETED.equals(exec.getExitStatus())) {
+                cacheEvictService.evictAll();
+            }
         } catch (Exception e) {
             log.error("통계 Job 실패 사유={}", e.getMessage());
         }
