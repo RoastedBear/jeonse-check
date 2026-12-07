@@ -24,6 +24,7 @@ public class AdminController {
     private final JobLauncher jobLauncher;
     private final Job offiTradeCollectJob;
     private final Job offiRentCollectJob;
+    private final Job buildingStatJob;
 
     @Value("${admin.token}")
     private String adminToken;
@@ -41,23 +42,28 @@ public class AdminController {
         Job job = switch (request.job()) {
             case "trade" -> offiTradeCollectJob;
             case "rent" -> offiRentCollectJob;
+            case "stat" -> buildingStatJob;
             default -> null;
         };
 
         if (job == null) {
             return ResponseEntity.badRequest()
-                    .body(Map.of("code", "INVALID_PARAMETER", "message", "job은 trade 또는 rent여야 합니다."));
+                    .body(Map.of("code", "INVALID_PARAMETER", "message", "job은 trade, rent, stat 중 하나여야 합니다."));
         }
 
         try {
-            JobParameters params = new JobParametersBuilder()
-                    .addString("fromYm", request.fromYm())
-                    .addString("toYm", request.toYm())
-                    .addString("lawdCd", request.lawdCd())
-                    .addString("runAt", LocalDateTime.now().toString())
-                    .toJobParameters();
+            JobParametersBuilder builder = new JobParametersBuilder()
+                    .addString("runAt", LocalDateTime.now().toString());
+            if (!"stat".equals(request.job())) {
+                if (request.fromYm() != null) builder.addString("fromYm", request.fromYm());
+                if (request.toYm() != null) builder.addString("toYm", request.toYm());
+                if (request.lawdCd() != null && !request.lawdCd().isBlank()) {
+                    builder.addString("lawdCd", request.lawdCd());
+                }
+            }
+            JobParameters params = builder.toJobParameters();
             jobLauncher.run(job, params);
-            return ResponseEntity.ok(Map.of("message", "수집 Job 실행 완료"));
+            return ResponseEntity.ok(Map.of("message", request.job() + " Job 실행 완료"));
         } catch (Exception e) {
             log.error("수동 수집 실패: {}", e.getMessage(), e);
             return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR)
