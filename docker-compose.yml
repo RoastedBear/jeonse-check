@@ -46,6 +46,7 @@ services:
       PUBLIC_DATA_KEY: ${PUBLIC_DATA_KEY}
       ADMIN_TOKEN: ${ADMIN_TOKEN}
       BATCH_SCHEDULE_ENABLED: ${BATCH_SCHEDULE_ENABLED:-false}
+      SPRING_BATCH_JDBC_INITIALIZE_SCHEMA: always
 
   frontend:
     build:

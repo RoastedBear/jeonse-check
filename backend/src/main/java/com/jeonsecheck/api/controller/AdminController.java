@@ -1,8 +1,11 @@
 package com.jeonsecheck.api.controller;
 
+import com.jeonsecheck.global.cache.CacheEvictService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
+import org.springframework.batch.core.ExitStatus;
 import org.springframework.batch.core.Job;
+import org.springframework.batch.core.JobExecution;
 import org.springframework.batch.core.JobParameters;
 import org.springframework.batch.core.JobParametersBuilder;
 import org.springframework.batch.core.launch.JobLauncher;
@@ -25,6 +28,7 @@ public class AdminController {
     private final Job offiTradeCollectJob;
     private final Job offiRentCollectJob;
     private final Job buildingStatJob;
+    private final CacheEvictService cacheEvictService;
 
     @Value("${admin.token}")
     private String adminToken;
@@ -62,7 +66,10 @@ public class AdminController {
                 }
             }
             JobParameters params = builder.toJobParameters();
-            jobLauncher.run(job, params);
+            JobExecution exec = jobLauncher.run(job, params);
+            if ("stat".equals(request.job()) && ExitStatus.COMPLETED.equals(exec.getExitStatus())) {
+                cacheEvictService.evictAll();
+            }
             return ResponseEntity.ok(Map.of("message", request.job() + " Job 실행 완료"));
         } catch (Exception e) {
             log.error("수동 수집 실패: {}", e.getMessage(), e);
