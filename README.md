@@ -2,8 +2,13 @@
 
 서울 오피스텔 매매·전세 실거래(국토교통부 공공 API)를 매일 수집해, 건물·면적 구간별 **전세가율**과 깡통전세 위험 등급을 보여주는 웹 서비스.
 
-> **배포 주소:** TODO  
-> **스크린샷:** TODO
+> **배포 주소:** http://129.154.62.142
+
+![메인 화면](docs/images/main.png)
+
+| 검색 결과 | 건물 상세 |
+|----------|---------|
+| ![검색 결과](docs/images/search.png) | ![건물 상세](docs/images/detail.png) |
 
 ---
 
@@ -24,7 +29,7 @@
 graph TD
     Browser -->|HTTP| Nginx
 
-    subgraph Docker Compose
+    subgraph Oracle Cloud Ampere A1
         Nginx -->|/api proxy_pass| Backend[Spring Boot :8080]
         Nginx -->|/ static files| FrontendFiles[React 빌드 결과물\nnginx:1.27-alpine]
         Backend --> MySQL[(MySQL 8)]
@@ -32,8 +37,7 @@ graph TD
     end
 
     Backend -->|수집 Batch| PublicAPI[국토교통부 공공 API]
-    Jenkins -->|push to main| DockerHub[Docker Hub]
-    DockerHub -->|pull & up| EC2[AWS EC2 t3.small]
+    Git -->|git clone + docker compose up --build| OracleCloud[Oracle Cloud Ampere A1\nARM64 · Ubuntu 22.04]
 ```
 
 ---
@@ -46,7 +50,7 @@ graph TD
 | DB / Cache | MySQL 8, Spring Data Redis (TTL 24h, JSON 직렬화) |
 | API 수집 | RestClient, Jackson XML, 재시도(1·2·4초), 인증 오류 즉시 중단 |
 | Frontend | React 19, TypeScript, Vite, TanStack Query, Recharts, Tailwind CSS v4 |
-| Infra | Docker Compose, Nginx, AWS EC2 t3.small, Jenkins, Docker Hub |
+| Infra | Docker Compose, Nginx, Oracle Cloud Ampere A1(ARM64, Ubuntu 22.04), 서버에서 직접 빌드 |
 
 ---
 
@@ -79,7 +83,7 @@ graph TD
 
 ---
 
-### 3. 인덱스·캐시로 API 응답 시간 개선
+### 3. 인덱스·캐시 적용 효과 측정
 
 **문제:** 위험 건물 목록(A-03) 등 집계 쿼리가 데이터가 많아질수록 느려진다.
 
@@ -99,9 +103,45 @@ graph TD
 | A-05 건물 상세 | 61.9ms | 61.6ms | 69.6ms |
 | A-06 월별 추이 | 10.2ms | 10.7ms | 13.1ms |
 
-> 캐시가 오히려 느린 이유: 로컬 Docker Redis 왕복 오버헤드가 이미 버퍼풀에 올라온 소규모 DB 조회보다 크다. 캐시의 실제 가치는 동시 요청 급증 시 DB 커넥션풀 보호에 있다.
+> 현재 데이터 규모에서는 인덱스와 캐시의 개선 효과가 거의 없었다. 소규모 데이터가 MySQL 버퍼풀에 이미 올라와 있어 인덱스 적용 전후 차이가 미미하고, Redis 캐시는 로컬 Docker 왕복 오버헤드가 버퍼풀 조회보다 커 오히려 느렸다.
+>
+> 그래도 유지한 이유: 운영 환경에서 데이터가 늘어나면 대용량 집계 쿼리는 버퍼풀 외부까지 스캔하면서 효과가 뚜렷해진다. Redis 캐시의 실제 가치는 단일 요청 속도가 아니라 동시 요청 급증 시 DB 커넥션풀 보호에 있다.
 
 > 자세한 측정 방법과 EXPLAIN 분석 → [docs/performance.md](docs/performance.md)
+
+---
+
+### 4. 데이터 갱신 후에도 이전 캐시가 보이는 문제
+
+**문제:** 통계 Job이 완료된 후에도 위험 건물 목록·건물 상세 등 API 응답이 갱신 전 값으로 보임.
+
+**원인:**
+1. `CacheEvictService.evictAll()`이 같은 클래스의 `@CacheEvict` 메서드를 직접 호출. Spring AOP는 외부에서 프록시를 통해 호출될 때만 동작하므로 내부 호출 시 캐시가 삭제되지 않음.
+2. Admin API에서 stat Job을 수동 실행할 때 캐시 삭제 로직이 없어, 스케줄러 경로에서만 캐시가 삭제됨.
+
+**해결:**
+- `evictAll()`에 `@Caching(evict = {...})`로 4개 캐시 삭제를 직접 선언. 내부 호출 여부와 무관하게 프록시가 처리.
+- AdminController에서 stat Job COMPLETED 시 `cacheEvictService.evictAll()` 호출 추가.
+
+**결과:** 스케줄러·Admin API 어느 경로로 stat Job을 실행해도 완료 즉시 캐시가 삭제됨.
+
+---
+
+### 5. x86 로컬에서는 되는데 ARM 서버에서 배포 실패
+
+| 증상 | 원인 | 해결 |
+|------|------|------|
+| `eclipse-temurin:17-jre-alpine` 이미지 pull 실패 | alpine 태그는 ARM64 멀티 아키텍처를 지원하지 않음 | `eclipse-temurin:17-jre`(Debian 기반, ARM64 지원)로 변경 |
+| 첫 배포 시 Spring Batch Job 실행 오류 | `spring.batch.jdbc.initialize-schema: always`가 local 프로파일에만 설정, prod 프로파일에서 배치 메타 테이블 미생성 | docker-compose.yml backend environment에 `SPRING_BATCH_JDBC_INITIALIZE_SCHEMA: always` 추가 |
+
+**결과 (Oracle Cloud Ampere A1 ARM64 서버 실측):**
+
+| 작업 | 건수 | 소요 시간 |
+|------|------|---------|
+| 전월세 수집 (서울 12개월) | 93,447건 | 약 1분 37초 |
+| 매매 수집 (서울 12개월) | 12,363건 | 약 26초 |
+
+(API 호출 시간 포함)
 
 ---
 
@@ -125,12 +165,14 @@ graph TD
 - 한 지번에 동이 여러 개인 단지는 한 건물로 묶임.
 - 근저당, 선순위 보증금, 임대인 체납 등 실제 위험 요소 미제공.
 - 위험 등급 기준은 서비스 자체 기준(60/70/80% 임계값).
+- 표본이 적은 건물은 전세가율 100% 초과 이상치가 나올 수 있음.
 
 **향후 개선**
 - 수도권 → 전국 확장 (호출량 분산 적재)
 - 법인 거래 비율, 직거래 비율 보조 지표 추가
 - 월세 → 전세 환산가 반영으로 표본 확대
 - 관심 건물 등록 및 전세가율 변화 알림
+- 최소 거래 건수 기준·이상치 제외·구별 평균 중앙값 계산
 
 ---
 
@@ -178,8 +220,58 @@ Invoke-RestMethod -Method POST http://localhost:8080/api/admin/collect `
 
 ---
 
-## 배포 설정
+## 배포 (Oracle Cloud Ampere A1)
 
-`.env.example`을 복사해 `.env`에 실제 값을 채운 뒤 `docker compose up --build`로 실행한다.
-Jenkins CI/CD 설정은 [docs/jenkins.md](docs/jenkins.md), EC2 수동 배포는 [docs/deploy.md](docs/deploy.md) 참고.
-`Jenkinsfile`의 `IMAGE_BACKEND`, `IMAGE_FRONTEND`에 실제 Docker Hub 계정명을 입력해야 한다.
+서버: Oracle Cloud Ampere A1(ARM64, Ubuntu 22.04), 고정 IP `129.154.62.142`
+
+### 1. OCI Security List에서 80 포트 허용
+
+OCI 콘솔 → VCN → Security List → Ingress Rule 추가:
+- Protocol: TCP, Source: 0.0.0.0/0, Destination Port: 80
+
+### 2. 서버에서 iptables 허용
+
+```bash
+sudo iptables -I INPUT -p tcp --dport 80 -j ACCEPT
+```
+
+### 3. 배포
+
+```bash
+# 프로젝트 클론
+git clone https://github.com/<GITHUB_USERNAME>/jeonse-check.git
+cd jeonse-check
+
+# .env 작성 (.env.example 참고, 실제 값으로 채울 것)
+cp .env.example .env
+vi .env
+
+# 빌드 & 실행 (서버에서 직접 빌드)
+docker compose up -d --build
+
+# 로그 확인
+docker compose logs -f backend
+```
+
+### 4. 초기 데이터 적재
+
+```bash
+# 서버에서 실행
+curl -X POST http://localhost/api/admin/collect \
+  -H "X-ADMIN-TOKEN: <ADMIN_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"job":"trade","fromYm":"202512","toYm":"202611"}'
+
+curl -X POST http://localhost/api/admin/collect \
+  -H "X-ADMIN-TOKEN: <ADMIN_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"job":"rent","fromYm":"202512","toYm":"202611"}'
+
+# 수집 완료 후 통계 Job
+curl -X POST http://localhost/api/admin/collect \
+  -H "X-ADMIN-TOKEN: <ADMIN_TOKEN>" \
+  -H "Content-Type: application/json" \
+  -d '{"job":"stat"}'
+```
+
+자세한 절차 → [docs/deploy.md](docs/deploy.md), Jenkins CI/CD → [docs/jenkins.md](docs/jenkins.md)
